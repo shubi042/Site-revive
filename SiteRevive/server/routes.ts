@@ -3,13 +3,15 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import Stripe from "stripe";
 
-if (!process.env.STRIPE_SECRET_KEY) {
-  throw new Error('Missing required Stripe secret: STRIPE_SECRET_KEY');
+const stripeSecret = process.env.STRIPE_SECRET_KEY;
+let stripe: Stripe | null = null;
+if (stripeSecret) {
+  stripe = new Stripe(stripeSecret, {
+    apiVersion: "2023-10-16",
+  });
+} else {
+  console.warn('STRIPE_SECRET_KEY not set. Payment endpoints will be disabled.');
 }
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-  apiVersion: "2025-07-30.basil",
-});
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Inquiry form endpoint
@@ -33,6 +35,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Stripe payment intent for service bookings
   app.post("/api/create-payment-intent", async (req, res) => {
     try {
+      if (!stripe) {
+        return res.status(503).json({ message: "Payments are not configured on this server" });
+      }
+
       const { amount, serviceType, customerDetails } = req.body;
       
       const paymentIntent = await stripe.paymentIntents.create({
@@ -70,9 +76,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           "5-bedroom": { name: "Post-Construction 5+ Bedrooms", price: 1000, cleaners: 3 },
         },
         "post-construction-commercial": {
-          "small": { name: "Post-Construction Non-Residential Small", price: 900, cleaners: 2 },
-          "medium": { name: "Post-Construction Non-Residential Medium", price: 1300, cleaners: 3 },
-          "large": { name: "Post-Construction Non-Residential Large", price: 2000, cleaners: 4 },
+          small: { name: "Post-Construction Non-Residential Small", price: 900, cleaners: 2 },
+          medium: { name: "Post-Construction Non-Residential Medium", price: 1300, cleaners: 3 },
+          large: { name: "Post-Construction Non-Residential Large", price: 2000, cleaners: 4 },
         },
       };
       
